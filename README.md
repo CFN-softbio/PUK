@@ -40,6 +40,11 @@ Some runs also include the full session transcript (`transcript.jsonl`).
 The four main-text experiments also have a `codex/` folder with the same experiment run in Codex using the same
 MCP servers; see [`codex/README.md`](codex/README.md).
 
+## Part II: constructing PUKs from scratch
+
+[`block-copolymer/`](block-copolymer/) holds the three skill builds of Section 2.2 (step-by-step, paper + corpus, and
+paper only), their prompts, and the outputs of the reproduced block-copolymer simulation.
+
 ## Acknowledgements
 
 The ports build on the original code of AtomAgents (Apache-2.0), LAMMPS-Agents (MIT), DREAMS / material_agent and VISION.

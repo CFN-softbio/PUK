@@ -1,0 +1,78 @@
+# LAMMPS script
+
+## Variables
+variable			sim index 0
+variable			T_start index 1.2
+variable			T_end index 1.2
+variable			steps index 100
+variable			T_damp equal 10.0
+variable			alpha equal 0.0
+variable			epsilon_AB equal 0.5
+variable			Gamma equal 0.5
+variable			epsilon_AA equal "1.00 + v_alpha/100"
+variable			epsilon_BB equal "1.00 - v_alpha/100"
+variable			epsilon_SA equal "v_epsilon_AA * v_Gamma + (1 - v_Gamma) * v_epsilon_AB"
+variable			epsilon_SB equal "(1 - v_Gamma) * v_epsilon_BB + v_epsilon_AB * v_Gamma"
+
+## Initialization
+units				lj
+boundary			p p f
+atom_style			bond
+
+## Neighbor, Forcefield, and Data
+neighbor			0.3 bin
+neigh_modify		delay 0 one 2000 page 20000
+bond_style			fene
+pair_style			hybrid lj/cut 2.5
+pair_modify			shift yes
+if "${sim} == 0" then &
+  "read_data data_pure_2.txt" &
+  "#read_restart restart_preequil" &
+else &
+  "variable index equal 'v_sim - 1'" &
+  "read_restart restart_equil_${index}" &
+  "#read_data data_equil_${index}" &
+
+special_bonds		fene angle no dihedral no lj/coul 0 1 1
+
+bond_coeff			1 30.0 1.5 ${epsilon_AA} 1.0
+bond_coeff			3 30.0 1.5 ${epsilon_AB} 1.0
+bond_coeff			2 30.0 1.5 ${epsilon_BB} 1.0
+
+pair_coeff			* * none
+pair_coeff			1 1 lj/cut ${epsilon_AA} 1.0 2.5
+pair_coeff			1 2 lj/cut ${epsilon_AB} 1.0 2.5
+pair_coeff			2 2 lj/cut ${epsilon_BB} 1.0 2.5
+
+pair_coeff			1 3 lj/cut ${epsilon_SA} 1.0 2.5
+pair_coeff			2 3 lj/cut ${epsilon_SB} 1.0 2.5
+pair_coeff			1 4 lj/cut ${epsilon_SA} 1.0 2.5
+pair_coeff			2 4 lj/cut ${epsilon_SB} 1.0 2.5
+
+group				poly type 1 2
+group				subs type 3 4
+
+comm_style			tiled
+#####################################################
+reset_timestep		0
+if "${sim} == 0" then &
+  "velocity    all create ${T_start} 900531 dist gaussian"
+
+timestep			0.006
+fix					zwall_lo poly wall/reflect zlo EDGE
+fix					zwall_hi poly wall/reflect zhi EDGE
+fix					bal all balance 100000 1.1 rcb out balancing
+fix					zeroforce subs setforce 0 0 0
+fix					zeromomentum poly momentum 100 linear 1 1 1
+
+dump				simple all custom 10000 dump.${sim}.* id mol type x y z
+fix					1 poly nvt temp ${T_start} ${T_end} ${T_damp}
+thermo_style		custom step temp press ke pe epair ebond pxx pyy pzz vol density
+thermo				100 
+run					${steps}
+unfix				1
+unfix				zeromomentum
+
+write_data			data_equil_${sim}
+write_restart		restart_equil_${sim}
+print "All done"

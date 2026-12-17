@@ -1,0 +1,21 @@
+Parameter point
+  fA      = 0.5
+  alpha   = 0.0
+  Gamma   = 0.5
+
+Derived (eps = 1, eps_AB = 0.5):
+  eps_AA  = 1.000000
+  eps_BB  = 1.000000
+  eps_AB  = 0.500000
+  eps_SA  = 0.750000
+  eps_SB  = 0.750000
+  Gamma*  = 0.500000
+
+Integration
+  dt          = 0.005 tau
+  stage 1     = 48000000 steps  (240000.0 tau, T = 1.2)
+  stage 2     = 12000000 steps (60000.0 tau,
+                  cool 1.2->0.8 over 5000.0 tau then hold T = 0.8)
+
+Data file:    initial.data
+Run dir:      .

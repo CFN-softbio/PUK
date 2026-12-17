@@ -1,0 +1,123 @@
+# ----------------------------------------------------------------------
+# BCP thin-film MD simulation (Bae, Noack, Yager, Nanoscale 2023)
+# Parameter point: fA = 0.5, alpha = 0.0, Gamma = 0.5
+# Derived energies:
+#   eps_AA = 1.000000    eps_BB = 1.000000    eps_AB = 0.500000
+#   eps_SA = 0.750000    eps_SB = 0.750000
+#   Gamma_star = 0.500000
+# ----------------------------------------------------------------------
+units           lj
+atom_style      molecular
+boundary        p p f
+
+# Force a 2D in-plane domain decomposition; the polymer film occupies only
+# the lower part of the z-box so a 3D decomp leaves many ranks empty.
+processors      6 4 1
+
+read_data       initial.data
+
+# Larger ghost-comm cutoff so bonded atoms cannot escape across proc bounds.
+# 8 sigma is generous: 2x bond R0 + 2x LJ cutoff + buffer for FENE stretches
+# during the soft-pushoff phase and rare excursions in the LJ run.
+comm_modify     cutoff 8.0
+
+# Atom groups
+group           polymer   type 1 2
+group           substrate type 3
+group           Aatoms    type 1
+group           Batoms    type 2
+
+# FENE bond (Kremer-Grest): k=30, R0=1.5; built-in WCA repulsion baked in
+bond_style      fene
+special_bonds   fene
+bond_coeff      1 30.0 1.5 1.0 1.0   # A-A
+bond_coeff      2 30.0 1.5 1.0 1.0   # B-B
+bond_coeff      3 30.0 1.5 1.0 1.0   # A-B junction (segregation lives in pair, not bond)
+
+# Wall at top of box (free surface implemented by absence of upper-bound contact;
+# LAMMPS 'f' boundary already prevents drift through z=Lz)
+neighbor        1.0 bin
+neigh_modify    every 1 delay 0 check yes
+
+# Freeze substrate (immobile S beads, see Bae 2023 sec 4.1)
+fix             freeze substrate setforce 0.0 0.0 0.0
+velocity        substrate set 0.0 0.0 0.0
+
+# Stage 1: high-T equilibration / disordered melt at T = 1.2 epsilon/kB
+# Run length: 240000 tau (default).
+
+# ------------------------------------------------------------------
+# Soft-pair warmup
+# A soft cosine repulsion gradually pushes overlapping beads apart
+# without rupturing FENE bonds. We:
+#   1. Run FIRE energy minimization on the soft potential (no overlap energy)
+#   2. Thermalize at low T with a Langevin thermostat and capped displacement
+# Together this prepares a clean configuration for the LJ production run.
+# ------------------------------------------------------------------
+pair_style      soft 1.122462           # soft cutoff = 2^(1/6) sigma
+pair_coeff      * * 100.0 1.122462
+
+min_style       fire
+min_modify      dmax 0.05
+minimize        1.0e-4 1.0e-5 5000 50000
+
+velocity        polymer create 0.5 4928 mom yes rot yes dist gaussian
+fix             lan polymer langevin 0.5 1.0 1.0 4928
+fix             nve_warm polymer nve/limit 0.05
+timestep        0.005
+thermo          500
+thermo_style    custom step temp pe ke press
+run             5000
+unfix           lan
+unfix           nve_warm
+
+# ------------------------------------------------------------------
+# Switch to the production LJ pair potentials (Table 1, Bae 2023)
+# ------------------------------------------------------------------
+pair_style      lj/cut 2.5
+pair_modify     shift yes
+pair_coeff      1 1 1.000000 1.0
+pair_coeff      2 2 1.000000 1.0
+pair_coeff      1 2 0.500000 1.0
+pair_coeff      1 3 0.750000 1.0
+pair_coeff      2 3 0.750000 1.0
+pair_coeff      3 3 0.0 1.0
+
+# Re-minimize on LJ to eliminate any close contacts the soft-pushoff missed.
+min_style       fire
+min_modify      dmax 0.05
+minimize        1.0e-4 1.0e-5 5000 50000
+
+# Slow ramp from low T into the production T using nve/limit.
+velocity        polymer create 0.5 4928 mom yes rot yes dist gaussian
+fix             lan2 polymer langevin 0.5 1.2 1.0 4928
+fix             nve_warm2 polymer nve/limit 0.1
+timestep        0.005
+thermo          500
+run             10000
+unfix           lan2
+unfix           nve_warm2
+
+# Now switch to NVT Nose-Hoover at T = 1.2
+fix             nvt1 polymer nvt temp 1.2 1.2 1.0
+timestep        0.005
+
+# Dynamic load balancing: rebalance at most every 10000 steps when any rank
+# has > 10% more atoms than the average. The polymer slab fluctuates
+# laterally, so static decomp can become unbalanced.
+fix             bal all balance 10000 1.1 shift xy 20 1.1
+
+# Snapshots: bulk polymer trajectory (skip substrate to keep file small)
+dump            d1 polymer custom 200000 stage1.lammpstrj id mol type xu yu zu
+dump_modify     d1 sort id
+
+# Restart so stage 2 can continue
+restart         2000000 stage1.restart.*
+
+thermo          10000
+thermo_style    custom step temp pe ke etotal press lx ly lz density
+
+run             48000000
+
+write_data      stage1.final.data
+write_restart   stage1.final.restart

@@ -1,0 +1,19 @@
+=== stage 0  T=1.2 -> 1.2  steps=200000 ===
+  produced: 21 dumps, restart present
+=== stage 1  T=1.2 -> 1.2  steps=200000 ===
+  produced: 21 dumps, restart present
+=== stage 2  T=1.2 -> 1.2  steps=200000 ===
+  produced: 21 dumps, restart present
+=== stage 3  T=1.2 -> 0.8  steps=200000 ===
+  produced: 21 dumps, restart present
+=== stage 4  T=0.8 -> 0.8  steps=200000 ===
+  produced: 21 dumps, restart present
+=== stage 5  T=0.8 -> 0.8  steps=200000 ===
+  produced: 21 dumps, restart present
+=== cascade complete ===
+equil_0/
+equil_1/
+equil_2/
+equil_3/
+equil_4/
+equil_5/
